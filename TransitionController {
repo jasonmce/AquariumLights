@@ -1,0 +1,6 @@
+TransitionController {
+
+  public addTransition(startHour, transition);
+
+  public apply();
+}
