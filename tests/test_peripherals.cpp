@@ -29,6 +29,7 @@ int main() {
   assert(sensor.hasReading() && sensor.celsius()==25 && sensor.fahrenheit()==77);
   nowMs=1999; sensor.update(); assert(ProbeMock::requests==1);
   nowMs=2000; sensor.update(); assert(ProbeMock::requests==2);
+  assert(sensor.hasReading() && sensor.status()==WaterTemperatureSensor::Status::Ready);
   ProbeMock::reading=-127; nowMs=2750; sensor.update();
   assert(!sensor.hasReading() && std::isnan(sensor.fahrenheit()));
   ProbeMock::present=false;
@@ -45,11 +46,31 @@ int main() {
   ProbeMock::parasite=false; ProbeMock::complete=false;
   nowMs=25500; sensor.update(); nowMs=26250; sensor.update(); assert(!sensor.hasReading());
   ProbeMock::complete=true; ProbeMock::requestOK=false;
-  nowMs=31250; sensor.update(); assert(sensor.status()==WaterTemperatureSensor::Status::Error);
+  nowMs=31250; sensor.update();
+  nowMs=31251; sensor.update(); assert(sensor.status()==WaterTemperatureSensor::Status::Error);
   ProbeMock::requestOK=true; ProbeMock::reading=24;
   nowMs=std::numeric_limits<uint32_t>::max()-500;
   sensor.begin(); nowMs+=750; sensor.update();
   assert(sensor.hasReading() && sensor.celsius()==24);
+
+  // First conversion and delayed subsequent conversions, including rollover.
+  nowMs=std::numeric_limits<uint32_t>::max()-3000;
+  sensor.begin();
+  assert(!sensor.hasReading() && sensor.status()==WaterTemperatureSensor::Status::Measuring);
+  nowMs+=750; sensor.update(); assert(sensor.hasReading());
+  nowMs+=1250; sensor.update(); // Start the next conversion near rollover.
+  const uint32_t conversionStart=nowMs;
+  ProbeMock::complete=false;
+  nowMs=conversionStart+750; sensor.update();
+  assert(sensor.hasReading() && sensor.celsius()==24);
+  nowMs=conversionStart+5000; sensor.update();
+  assert(sensor.hasReading() && sensor.status()==WaterTemperatureSensor::Status::Ready);
+  nowMs=conversionStart+5001; sensor.update();
+  assert(!sensor.hasReading() && std::isnan(sensor.celsius()));
+  assert(sensor.status()==WaterTemperatureSensor::Status::Measuring);
+  ProbeMock::complete=true; ProbeMock::reading=25;
+  nowMs+=1; sensor.update();
+  assert(sensor.hasReading() && sensor.celsius()==25 && sensor.status()==WaterTemperatureSensor::Status::Ready);
 
   AquariumDisplay display(4,5,0x3c);
   Wire.present=false; nowMs=0; assert(!display.begin());

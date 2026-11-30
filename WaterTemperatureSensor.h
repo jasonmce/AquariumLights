@@ -31,6 +31,7 @@ private:
   uint32_t lastSearchAt = 0;
   static constexpr uint32_t CONVERSION_MS = 750;
   static constexpr uint32_t SAMPLE_MS = 2000;
+  static constexpr uint32_t MEASURING_AFTER_MS = 5000;
   static constexpr uint32_t RETRY_MS = 5000;
   void discover();
   void requestReading();

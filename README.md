@@ -125,7 +125,7 @@ The sketch composes small classes, following the component-oriented approach of 
 
 Effects fill the LED buffer and set brightness; the light controller calls `FastLED.show()` once per frame. The schedule and effect objects do not require dynamic allocation.
 
-The temperature sensor requests a 12-bit conversion and reads it after 750 ms. Failed or invalid readings clear the cached value and trigger rediscovery after five seconds. Exactly 85°C is treated as a suspect power-on value for this aquarium application rather than displayed as a confirmed reading.
+The temperature sensor requests a 12-bit conversion and starts checking for completion after 750 ms. The last valid temperature stays visible during normal conversions. Before the first reading, or when a conversion takes more than five seconds, the display shows `Measuring...` until a result arrives. Failed or invalid readings clear the cached value and trigger rediscovery after five seconds. Exactly 85°C is treated as a suspect power-on value for this aquarium application rather than displayed as a confirmed reading.
 
 The OLED refreshes at most twice per second. Time, temperature and normal lighting-state names use enlarged text, without a separate temperature label. Longer diagnostic messages use smaller text to fit. A missing display is retried every five seconds without stopping lighting or sensing.
 

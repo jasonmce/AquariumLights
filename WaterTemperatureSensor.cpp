@@ -55,7 +55,16 @@ void WaterTemperatureSensor::update() {
   }
   if (converting) {
     if (static_cast<uint32_t>(now - startedAt) < CONVERSION_MS) return;
-    if (!probe.isConversionComplete()) { fail(Status::Error); return; }
+    if (!probe.isConversionComplete()) {
+      // Keep the previous value during normal conversions. Only hide it when
+      // this conversion has taken more than five seconds; keep polling so a
+      // late result can recover without restarting the sensor.
+      if (static_cast<uint32_t>(now - startedAt) > MEASURING_AFTER_MS) {
+        valid = false;
+        state = Status::Measuring;
+      }
+      return;
+    }
     const float reading = probe.getTempC(address);
     // 85 C is the DS18B20 reset value. Treat it as suspect for this water
     // monitor and retry instead of displaying it as a confirmed temperature.
