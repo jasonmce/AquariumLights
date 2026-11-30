@@ -8,6 +8,15 @@
 #include "AquariumHardware.h"
 #include "WaterTemperatureSensor.h"
 #include "AquariumDisplay.h"
+#include "ThingSpeakReporter.h"
+
+// Existing Wi-Fi-only credentials remain valid until reporting is configured.
+#ifndef AQUARIUM_THINGSPEAK_CHANNEL_ID
+#define AQUARIUM_THINGSPEAK_CHANNEL_ID 0UL
+#endif
+#ifndef AQUARIUM_THINGSPEAK_WRITE_API_KEY
+#define AQUARIUM_THINGSPEAK_WRITE_API_KEY ""
+#endif
 
 // =========================
 // Wi-Fi / Time settings
@@ -49,6 +58,8 @@ AquariumDisplay aquariumDisplay(AquariumHardware::OLED_SDA_PIN,
                                 AquariumHardware::OLED_SCL_PIN,
                                 AquariumHardware::OLED_ADDRESS,
                                 AquariumHardware::TEMPERATURE_FAHRENHEIT);
+ThingSpeakReporter thingSpeakReporter(AQUARIUM_THINGSPEAK_CHANNEL_ID,
+                                    AQUARIUM_THINGSPEAK_WRITE_API_KEY);
 uint32_t lastStatusAt = 0;
 
 void setup() {
@@ -61,6 +72,7 @@ void setup() {
   aquariumDisplay.update({"", false, lightController.stateName(), false, 0, "Measuring..."});
   waterTemperature.begin();
   timeManager.begin();
+  thingSpeakReporter.begin();
   lastStatusAt = millis() - 500;
 }
 
@@ -91,6 +103,8 @@ void loop() {
     }
     Serial.print(" | OLED: ");
     Serial.println(aquariumDisplay.isAvailable() ? "ready" : "not detected");
+    thingSpeakReporter.update(timeManager.isWiFiConnected(), timeAvailable,
+                              waterTemperature.fahrenheit(), lightController.stateName());
   }
   delay(10); // Yield to ESP8266 Wi-Fi; no wait for temperature conversions.
 }

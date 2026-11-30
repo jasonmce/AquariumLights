@@ -119,6 +119,7 @@ The sketch composes small classes, following the component-oriented approach of 
 | `TransitionController` | Select an effect and compute its elapsed time and duration |
 | `LightEffects` | `Effect` interface plus solid-color, gradient, fade and night-dim implementations |
 | `WaterTemperatureSensor` | Own OneWire/DallasTemperature, cache readings and recover from failures |
+| `ThingSpeakReporter` | Upload temperature and lighting phase over HTTPS with independent cadence/retries |
 | `AquariumDisplay` | Render an `AquariumStatus` snapshot independently of hardware-reading logic |
 | `TestTimeManager`, `LightTestHelpers.h` | Simulated time and manual effect previews |
 
@@ -136,8 +137,8 @@ The OLED refreshes at most twice per second. Time, temperature and normal lighti
    https://arduino.esp8266.com/stable/package_esp8266com_index.json
    ```
 3. Select the board profile matching your ESP8266 board. This project has been built with **LOLIN(WEMOS) D1 mini (clone)** using ESP8266 core **3.1.2**. The D1 R2 & mini profile was also checked during the lighting refactor.
-4. Install **FastLED**, **OneWire**, **DallasTemperature**, **Adafruit SSD1306**, **Adafruit GFX Library**, and **Adafruit BusIO**. Wire and ESP8266WiFi come with the board package. The installed FastLED version used during development is **3.10.10**.
-5. Create a local `credentials.h` alongside the sketch:
+4. Install **FastLED**, **OneWire**, **DallasTemperature**, **Adafruit SSD1306**, **Adafruit GFX Library**, **Adafruit BusIO**, and **ThingSpeak** (tested with 2.1.1). Wire and ESP8266WiFi come with the board package. The installed FastLED version used during development is **3.10.10**.
+5. Copy `credentials.h.example` to a local `credentials.h` alongside the sketch and set your Wi-Fi credentials. Existing Wi-Fi-only credentials files also work:
    ```cpp
    #ifndef AQUARIUM_CREDENTIALS_H
    #define AQUARIUM_CREDENTIALS_H
@@ -155,6 +156,34 @@ With Arduino CLI and the dependencies installed, run from the sketch directory:
 ```sh
 arduino-cli compile --fqbn esp8266:esp8266:d1_mini_clone .
 ```
+
+## ThingSpeak reporting
+
+`ThingSpeakReporter` sends a single HTTPS update containing both fields every five minutes, like garden-monitor. Field 1 is water temperature in **°F**, independent of the OLED unit setting. Field 2 represents the current scheduled phase, not measured LED intensity or a gradual fade:
+
+| Lighting phase | Field 2 |
+| --- | ---: |
+| Night dim | 0 |
+| Sunrise | 4 |
+| Daylight | 5 |
+| Sunset | 4 |
+| Moonlight | 3 |
+| Moonset | 2 |
+
+Enable Fields 1 and 2 on your aquarium ThingSpeak channel. Copy these settings from `credentials.h.example` into your private `credentials.h`, then enter the channel ID and **Write API Key** from that channel:
+
+```cpp
+#define AQUARIUM_THINGSPEAK_CHANNEL_ID 0UL
+#define AQUARIUM_THINGSPEAK_WRITE_API_KEY ""
+```
+
+Zero or an empty key disables reporting; existing Wi-Fi credentials are preserved. Use a separate aquarium channel from garden-monitor. `credentials.h` is ignored by Git; never put the real key in the example file.
+
+The first update waits for Wi-Fi, valid time and a valid temperature reading. Missing sensors and unknown/manual lighting states skip uploads rather than inventing values. Successful updates repeat after five minutes; failed requests retry after one minute. Serial Monitor prints the result code (`200` means success), never the key. No samples are buffered during outages.
+
+The connection uses `setInsecure()` to accept any server certificate. HTTPS still encrypts traffic, but does not authenticate the server; an impersonating server could receive the write API key and readings. Valid time is still required to select the lighting phase before reporting. The ThingSpeak library performs synchronous network requests, so an upload can briefly pause lighting/display updates, especially on a slow or failing connection. Temperature conversions and normal reporting intervals do not use blocking delays.
+
+See the official [write API](https://www.mathworks.com/help/thingspeak/writedata.html) and [channel update limits](https://www.mathworks.com/help/thingspeak/channel-control.html). Install the ThingSpeak library even when reporting is disabled.
 
 ## Display and troubleshooting
 
@@ -185,7 +214,7 @@ From the sketch directory:
 bash tests/run.sh
 ```
 
-Host tests compile the actual effect, schedule, sensor and display code with small hardware-library substitutes, using AddressSanitizer and UndefinedBehaviorSanitizer. Coverage includes lighting boundaries, midnight, startup black, fades, short-strip bounds, test-clock behavior, conversion timing, invalid readings, reconnection, timer rollover and OLED text bounds.
+Host tests compile the actual effect, schedule, sensor and display code with small hardware-library substitutes, using AddressSanitizer and UndefinedBehaviorSanitizer. Coverage includes lighting boundaries, midnight, startup black, fades, short-strip bounds, test-clock behavior, conversion timing, invalid readings, reconnection, timer rollover and OLED text bounds. ThingSpeak reporting is not covered by the host tests; verify uploads on the device after configuring the channel.
 
 If running under a debugger/sandbox that cannot support LeakSanitizer:
 
